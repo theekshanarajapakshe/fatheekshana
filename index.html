@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FA Study Desk</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,Helvetica,Arial,sans-serif;background:#0f1420;color:#eef1f7}
+.wrap{max-width:900px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:#8d97ad;font-size:14px;margin-bottom:14px}
+.card{background:#182033;border-radius:14px;padding:16px;margin-bottom:14px}
+.big{font-size:64px;font-weight:700;text-align:center;margin:6px 0}
+.lbl{text-align:center;color:#8d97ad;font-size:14px}
+.row{font-size:14px;color:#8d97ad;margin-top:8px}
+.bar{height:10px;background:#0f1420;border-radius:6px;overflow:hidden;margin-top:10px}
+.fill{height:100%;width:0;background:#4cc38a}
+button{background:#2d6cdf;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:16px;margin:4px}
+button.alt{background:#3a4560}
+button.warn{background:#c0504d}
+.task{display:flex;align-items:center;padding:12px 6px;border-bottom:1px solid #243049}
+.chk{width:26px;height:26px;border:2px solid #5b6b8c;border-radius:7px;margin-right:12px;text-align:center;line-height:22px;color:#4cc38a;flex-shrink:0}
+.task.done .chk{border-color:#4cc38a}
+.task.done .name{text-decoration:line-through;color:#6d7890}
+.task.active{background:#1f2c48;border-radius:10px}
+.name{flex:1;font-size:16px}
+.tag{font-size:12px;padding:3px 8px;border-radius:8px;margin-left:8px;color:#0f1420}
+.L{background:#4cc38a}.Q{background:#f2c94c}.M{background:#b48cf2}.R{background:#f29ac0}
+.mins{color:#8d97ad;font-size:13px;margin-left:8px}
+.next{font-size:16px;text-align:center;margin-top:6px}
+.clock{float:right;color:#8d97ad;font-size:14px}
+.cnt{text-align:center;font-size:15px;color:#f2c94c;margin-bottom:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<span class="clock" id="clock"></span>
+<h1>FA Study Desk</h1>
+<div class="sub">Pick a task. Timer starts. Tick it when done.</div>
+<div class="cnt" id="cnt"></div>
+
+<div class="card">
+<div class="lbl" id="cur">No task running</div>
+<div class="big" id="time">00:00</div>
+<div class="bar"><div class="fill" id="fill"></div></div>
+<div class="row"><span id="left"></span></div>
+<div class="next" id="next"></div>
+<div style="text-align:center;margin-top:10px">
+<button id="pause" class="alt">Pause</button>
+<button id="done">Mark done</button>
+<button id="stop" class="warn">Stop</button>
+</div>
+</div>
+
+<div class="card">
+<div style="font-size:18px;margin-bottom:6px">Tasks</div>
+<div id="list"></div>
+<div style="text-align:center;margin-top:10px">
+<button id="reset" class="alt">Reset all ticks</button>
+</div>
+</div>
+</div>
+
+<script>
+var TASKS=[
+{id:"a",n:"Ch16 Cash Flows OTQs from Q13",m:90,t:"Q"},
+{id:"b",n:"Ch17 Consolidation lessons",m:90,t:"L"},
+{id:"c",n:"Ch17 OTQs (30 per block)",m:90,t:"Q"},
+{id:"d",n:"Ch18 Interpretation lessons",m:90,t:"L"},
+{id:"e",n:"Ch18 OTQs (40)",m:90,t:"Q"},
+{id:"f",n:"Wrong-answer log review",m:60,t:"R"},
+{id:"g",n:"Timed mock",m:120,t:"M"},
+{id:"h",n:"Flashcards (light)",m:30,t:"R"}
+];
+var EXAM=new Date(2027,0,10,8,0,0);
+var END_H=22;
+var S;
+try{S=JSON.parse(localStorage.getItem("fa_state")||"{}");}catch(e){S={};}
+if(!S.done)S.done={};
+if(!S.run)S.run=null;
+function save(){try{localStorage.setItem("fa_state",JSON.stringify(S));}catch(e){}}
+function pad(n){return n<10?"0"+n:""+n}
+function fmt(s){if(s<0)s=0;var h=Math.floor(s/3600),m=Math.floor((s%3600)/60),x=s%60;return(h>0?h+":":"")+pad(m)+":"+pad(x)}
+function find(id){for(var i=0;i<TASKS.length;i++)if(TASKS[i].id===id)return TASKS[i];return null}
+function nextTask(){
+ for(var i=0;i<TASKS.length;i++){
+  if(!S.done[TASKS[i].id]&&(!S.run||S.run.id!==TASKS[i].id))return TASKS[i];
+ }return null}
+function start(id){
+ var t=find(id);
+ S.run={id:id,total:t.m*60,left:t.m*60,paused:false,last:Date.now()};
+ save();draw();
+}
+function toggleDone(id){
+ S.done[id]=!S.done[id];
+ if(S.run&&S.run.id===id&&S.done[id])S.run=null;
+ save();draw();
+}
+function draw(){
+ var h="";
+ for(var i=0;i<TASKS.length;i++){
+  var t=TASKS[i];
+  var cls="task"+(S.done[t.id]?" done":"")+(S.run&&S.run.id===t.id?" active":"");
+  h+='<div class="'+cls+'"><div class="chk" data-chk="'+t.id+'">'+(S.done[t.id]?"&#10003;":"")+'</div><div class="name" data-go="'+t.id+'">'+t.n+'</div><span class="tag '+t.t+'">'+({L:"Lesson",Q:"Questions",M:"Mock",R:"Review"})[t.t]+'</span><span class="mins">'+t.m+'m</span></div>';
+ }
+ document.getElementById("list").innerHTML=h;
+ var c=document.getElementById("cur");
+ c.innerHTML=S.run?"Now: "+find(S.run.id).n:"No task running. Tap a task below.";
+ var nt=nextTask();
+ document.getElementById("next").innerHTML=nt?"Next up: <b>"+nt.n+"</b>":"All tasks done. Rest.";
+ document.getElementById("pause").innerHTML=(S.run&&S.run.paused)?"Resume":"Pause";
+}
+function tick(){
+ var now=new Date();
+ document.getElementById("clock").innerHTML=pad(now.getHours())+":"+pad(now.getMinutes());
+ var end=new Date(now.getFullYear(),now.getMonth(),now.getDate(),END_H,0,0);
+ var rem=Math.floor((end-now)/1000);
+ document.getElementById("left").innerHTML=rem>0?"Evening left "+fmt(rem):"Evening over";
+ var days=Math.ceil((EXAM-now)/86400000);
+ document.getElementById("cnt").innerHTML=days>0?days+" days to FA exam (Sun 10 Jan)":"Exam day";
+ if(S.run){
+  var r=S.run;
+  if(!r.paused){var d=Math.floor((Date.now()-r.last)/1000);if(d>=1){r.left-=d;r.last+=d*1000;}}
+  else r.last=Date.now();
+  if(r.left<=0){r.left=0;document.getElementById("time").innerHTML="00:00";document.getElementById("fill").style.width="100%";
+   document.getElementById("cur").innerHTML="Time up. Tick it or carry on.";}
+  else{document.getElementById("time").innerHTML=fmt(r.left);
+   document.getElementById("fill").style.width=Math.round((1-r.left/r.total)*100)+"%";}
+  save();
+ }else{document.getElementById("time").innerHTML="00:00";document.getElementById("fill").style.width="0";}
+}
+document.getElementById("list").onclick=function(e){
+ var chk=e.target.getAttribute("data-chk");
+ var go=e.target.getAttribute("data-go");
+ if(chk)toggleDone(chk);
+ else if(go)start(go);
+};
+document.getElementById("pause").onclick=function(){if(S.run){S.run.paused=!S.run.paused;S.run.last=Date.now();save();draw();}};
+document.getElementById("done").onclick=function(){if(S.run)toggleDone(S.run.id);};
+document.getElementById("stop").onclick=function(){S.run=null;save();draw();};
+document.getElementById("reset").onclick=function(){S.done={};S.run=null;save();draw();};
+draw();tick();setInterval(tick,1000);
+</script>
+</body>
+</html>
